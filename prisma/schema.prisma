@@ -1,0 +1,227 @@
+// OAuth 2.0 Authorization Server Database Schema
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["typedSql", "relationJoins"]
+  binaryTargets   = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ClientType {
+  PUBLIC
+  CONFIDENTIAL
+}
+
+enum GrantType {
+  AUTHORIZATION_CODE
+  CLIENT_CREDENTIALS
+  REFRESH_TOKEN
+}
+
+enum ResponseType {
+  CODE
+  TOKEN // For implicit flow (deprecated but kept for compatibility)
+}
+
+enum ScopeCategory {
+  READ
+  WRITE
+  DELETE
+  ADMIN
+}
+
+enum ScopeSensitivity {
+  PUBLIC
+  PRIVATE
+  RESTRICTED
+}
+
+model Client {
+  id            String        @id @default(cuid())
+  clientId      String        @unique @map("client_id")
+  clientSecret  String?       @map("client_secret_hash") // NULL for public clients
+  clientType    ClientType    @map("client_type")
+  name          String
+  description   String?
+  logoUri       String?       @map("logo_uri")
+  websiteUri    String?       @map("website_uri")
+  redirectUris  String[]      @map("redirect_uris")
+  grantTypes    GrantType[]   @map("grant_types")
+  responseTypes ResponseType[] @map("response_types")
+  scopes        String[]      @default(["read"])
+  isActive      Boolean       @default(true) @map("is_active")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  authorizationCodes AuthorizationCode[]
+  accessTokens       AccessToken[]
+  refreshTokens      RefreshToken[]
+  userConsents       UserConsent[]
+  auditLogs          AuditLog[]
+
+  @@map("clients")
+}
+
+model User {
+  id                String    @id @default(cuid())
+  email             String    @unique
+  passwordHash      String    @map("password_hash")
+  firstName         String?   @map("first_name")
+  lastName          String?   @map("last_name")
+  profilePictureUri String?   @map("profile_picture_uri")
+  emailVerified     Boolean   @default(false) @map("email_verified")
+  isActive          Boolean   @default(true) @map("is_active")
+  lastLoginAt       DateTime? @map("last_login_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  authorizationCodes AuthorizationCode[]
+  accessTokens       AccessToken[]
+  refreshTokens      RefreshToken[]
+  userConsents       UserConsent[]
+  auditLogs          AuditLog[]
+
+  @@map("users")
+}
+
+model AuthorizationCode {
+  id                  String    @id @default(cuid())
+  code                String    @unique
+  clientId            String    @map("client_id")
+  userId              String    @map("user_id")
+  redirectUri         String    @map("redirect_uri")
+  scopes              String[]
+  codeChallenge       String?   @map("code_challenge") // PKCE
+  codeChallengeMethod String?   @map("code_challenge_method") // 'S256' only
+  expiresAt           DateTime  @map("expires_at")
+  usedAt              DateTime? @map("used_at")
+  createdAt           DateTime  @default(now()) @map("created_at")
+
+  // Relations
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([code])
+  @@index([expiresAt])
+  @@index([clientId, userId])
+  @@map("authorization_codes")
+}
+
+model AccessToken {
+  id        String        @id @default(cuid())
+  tokenHash String        @unique @map("token_hash")
+  clientId  String        @map("client_id")
+  userId    String?       @map("user_id") // NULL for client credentials
+  scopes    String[]
+  expiresAt DateTime      @map("expires_at")
+  revokedAt DateTime?     @map("revoked_at")
+  createdAt DateTime      @default(now()) @map("created_at")
+
+  // Relations
+  client        Client         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user          User?          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokens RefreshToken[]
+
+  @@index([tokenHash])
+  @@index([expiresAt])
+  @@index([clientId, userId])
+  @@map("access_tokens")
+}
+
+model RefreshToken {
+  id            String       @id @default(cuid())
+  tokenHash     String       @unique @map("token_hash")
+  accessTokenId String?      @map("access_token_id")
+  clientId      String       @map("client_id")
+  userId        String       @map("user_id")
+  familyId      String       @map("family_id") // For token rotation
+  expiresAt     DateTime     @map("expires_at")
+  revokedAt     DateTime?    @map("revoked_at")
+  replacedById  String?      @unique @map("replaced_by_id")
+  createdAt     DateTime     @default(now()) @map("created_at")
+
+  // Relations
+  accessToken AccessToken?  @relation(fields: [accessTokenId], references: [id], onDelete: Cascade)
+  client      Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  replacedBy  RefreshToken? @relation("TokenRotation", fields: [replacedById], references: [id])
+  replaces    RefreshToken? @relation("TokenRotation")
+
+  @@index([tokenHash])
+  @@index([familyId])
+  @@index([expiresAt])
+  @@index([clientId, userId])
+  @@map("refresh_tokens")
+}
+
+model Scope {
+  id                String            @id @default(cuid())
+  name              String            @unique
+  description       String
+  category          ScopeCategory
+  sensitivity       ScopeSensitivity
+  isDefault         Boolean           @default(false) @map("is_default")
+  dependencies      String[]          // Hierarchical scopes
+  mutuallyExclusive String[]          @map("mutually_exclusive") // Conflicting scopes
+  createdAt         DateTime          @default(now()) @map("created_at")
+
+  @@map("scopes")
+}
+
+model UserConsent {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  clientId  String    @map("client_id")
+  scopes    String[]
+  grantedAt DateTime  @default(now()) @map("granted_at")
+  revokedAt DateTime? @map("revoked_at")
+
+  // Relations
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, clientId])
+  @@map("user_consents")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  action    String
+  resource  String
+  clientId  String?  @map("client_id")
+  userId    String?  @map("user_id")
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent")
+  metadata  Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Relations
+  client Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([action])
+  @@index([createdAt])
+  @@index([clientId])
+  @@index([userId])
+  @@map("audit_logs")
+}
+
+model KeyRotation {
+  id        String   @id @default(cuid())
+  keyId     String   @unique @map("key_id")
+  algorithm String   @default("RS256")
+  publicKey String   @map("public_key")
+  isActive  Boolean  @default(true) @map("is_active")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([isActive])
+  @@index([expiresAt])
+  @@map("key_rotations")
+}

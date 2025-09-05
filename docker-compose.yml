@@ -1,0 +1,47 @@
+version: '3.8'
+
+services:
+  oauth-server:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=development
+      - DATABASE_URL=postgresql://oauth:securepassword@postgres:5432/oauth_dev
+      - JWT_ISSUER=http://localhost:3000
+      - JWT_AUDIENCE=http://localhost:3000
+      - ALLOWED_ORIGINS=http://localhost:3001,http://localhost:3002
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./src:/app/src # Hot reload in development
+    networks:
+      - oauth-network
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      - POSTGRES_DB=oauth_dev
+      - POSTGRES_USER=oauth
+      - POSTGRES_PASSWORD=securepassword
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U oauth -d oauth_dev"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - oauth-network
+
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  oauth-network:
+    driver: bridge

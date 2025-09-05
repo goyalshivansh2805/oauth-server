@@ -1,0 +1,64 @@
+{
+  "name": "oauth-authorization-server",
+  "version": "1.0.0",
+  "description": "A comprehensive OAuth 2.0 authorization server with PKCE, built with TypeScript, Prisma, and Express",
+  "main": "src/server.js",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently \"prisma generate --watch\" \"nodemon src/server.js\"",
+    "build": "prisma generate",
+    "start": "node src/server.js",
+    "db:migrate": "prisma migrate dev",
+    "db:seed": "node prisma/seed.js",
+    "db:studio": "prisma studio",
+    "db:reset": "prisma migrate reset",
+    "generate": "prisma generate",
+    "lint": "eslint src --ext .js",
+    "lint:fix": "eslint src --ext .js --fix",
+    "format": "prettier --write \"src/**/*.{js,json}\""
+  },
+  "keywords": [
+    "oauth2",
+    "authorization-server",
+    "pkce",
+    "jwt",
+    "typescript",
+    "prisma",
+    "express",
+    "security"
+  ],
+  "author": "OAuth Authorization Server",
+  "license": "MIT",
+  "dependencies": {
+    "@node-rs/bcrypt": "^1.10.4",
+    "@prisma/client": "^6.1.0",
+    "compression": "^1.7.4",
+    "cookie-parser": "^1.4.6",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^5.0.1",
+    "express-rate-limit": "^7.4.1",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "nanoid": "^5.0.8",
+    "pino": "^9.5.0",
+    "pino-http": "^10.3.0",
+    "pino-pretty": "^11.3.0",
+    "prisma": "^6.1.0",
+    "redis": "^4.7.0",
+    "valibot": "^1.0.0"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "eslint": "^9.15.0",
+    "nodemon": "^3.1.7",
+    "prettier": "^3.3.3"
+  },
+  "engines": {
+    "node": ">=22.0.0",
+    "npm": ">=10.0.0"
+  },
+  "prisma": {
+    "seed": "node prisma/seed.js"
+  }
+}
